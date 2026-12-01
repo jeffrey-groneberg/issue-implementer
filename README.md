@@ -489,7 +489,7 @@ While the agent plans or implements, or while a plan waits for you, comment:
 /cancel
 ```
 
-This stops the run in progress, removes the copilot labels and posts a cancellation notice. A draft pull request that is already open stays open. Stopping a running agent comes from the `cancel-in-progress` setting in the [workflow](#1-create-the-workflow-file); without it, `/cancel` waits until the current run has finished.
+This stops the run in progress, removes the copilot labels and posts a cancellation notice. GitHub needs a few seconds to cancel a run: if the agent opens its draft pull request in the meantime, the pull request stays open and the notice links it. Stopping a running agent comes from the `cancel-in-progress` setting in the [workflow](#1-create-the-workflow-file); without it, `/cancel` waits until the current run has finished.
 
 ## Configuration
 

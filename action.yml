@@ -205,8 +205,14 @@ runs:
         export GH_HOST="${GITHUB_SERVER_URL#*://}" GH_ENTERPRISE_TOKEN="$GH_TOKEN"
         gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
           --remove-label copilot --remove-label copilot:plan --remove-label copilot:working --remove-label copilot:failed >/dev/null || true
-        gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
-          --body "$(printf '<!-- copilot-issue-agent -->\n🚫 Copilot Issue Agent cancelled.')"
+        BODY="$(printf '<!-- copilot-issue-agent -->\n🚫 Copilot Issue Agent cancelled.')"
+        # Cancelling a run takes GitHub a few seconds; the agent may have opened its pull request by then.
+        PR_URL="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "copilot/issue-$ISSUE_NUMBER" --state open \
+          --json url --jq '.[0].url // empty' 2>/dev/null || true)"
+        if [[ -n "$PR_URL" ]]; then
+          BODY+=$'\n\n'"The agent had already opened $PR_URL before the cancel took effect. Close it if you don't need it."
+        fi
+        gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$BODY"
 
     - name: Save agent session
       if: always() && contains(fromJSON('["plan","refine","implement"]'), steps.detect.outputs.mode)
