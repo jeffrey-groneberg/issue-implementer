@@ -344,6 +344,10 @@ def main() -> None:
         asyncio.run(PHASES[phase](s, gh))
     except SystemExit:
         raise
+    except KeyboardInterrupt:
+        # The run was cancelled; the /cancel run fixes the labels and posts the notice.
+        logger.warning("🚫 Run cancelled; the agent stopped")
+        raise SystemExit(130)
     except Exception as exc:
         logger.exception("Unexpected error")
         add, remove = ON_ERROR[phase]

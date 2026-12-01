@@ -1,9 +1,11 @@
 import asyncio
+import sys
 from types import SimpleNamespace
 
 import pytest
 from copilot.tools import ToolInvocation
 
+import agent
 from agent import fail, format_issue, load_settings
 from copilot_session import AgentRun
 from github_ops import AGENT_MARKER, PLAN_END, PLAN_START, extract_plan
@@ -57,6 +59,30 @@ def test_failure_comment_quotes_the_agent_without_plan_markers(env):
     quoted, plain = posted
     assert "> I can't change `.github/workflows/`." in quoted and extract_plan(quoted) is None
     assert "The agent said" not in plain
+
+
+def test_a_cancelled_run_stops_without_touching_the_issue(env):
+    calls = []
+
+    class FakeGitHub:
+        def __init__(self, *args):
+            pass
+
+        def strip_persisted_credentials(self):
+            pass
+
+        def __getattr__(self, name):
+            return lambda *args, **kwargs: calls.append(name)
+
+    async def cancelled(s, gh):
+        raise KeyboardInterrupt
+
+    env.setattr(agent, "GitHub", FakeGitHub)
+    env.setitem(agent.PHASES, "implement", cancelled)
+    env.setattr(sys, "argv", ["agent.py", "implement"])
+    with pytest.raises(SystemExit) as exit_info:
+        agent.main()
+    assert exit_info.value.code == 130 and not calls
 
 
 def call(tool, **arguments):

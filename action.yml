@@ -193,7 +193,9 @@ runs:
         SANDBOX_STATUS: ${{ steps.sandbox.outputs.status }}
         COPILOT_AGENT_HOME: ${{ runner.temp }}/copilot-agent-home
         AGENT_ROOT: ${{ github.action_path }}
-      run: '"$RUNNER_TEMP/copilot-agent-venv/bin/python" "$AGENT_ROOT/scripts/agent.py" "$MODE"'
+      # exec makes Python the step's entry process, so it gets the runner's SIGINT when the run
+      # is cancelled (for example by /cancel) instead of working on until the process tree is killed.
+      run: 'exec "$RUNNER_TEMP/copilot-agent-venv/bin/python" "$AGENT_ROOT/scripts/agent.py" "$MODE"'
 
     - name: Cancel
       if: steps.detect.outputs.mode == 'cancel'
