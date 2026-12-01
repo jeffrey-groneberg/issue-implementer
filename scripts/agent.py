@@ -177,7 +177,8 @@ def finish(s: Settings, run: AgentRun | None, outcome: str) -> None:
                          + (f", {run.session_credits:.2f} in the session" if run.resumed else "")))
             set_output("ai-credits", f"{run.run_credits:.4f}")
             print(f"::notice title=AI credits::{run.run_credits:.2f} AI credits this run", flush=True)
-    rows.append(("SDK", f"microsoft-copilot-sdk {_sdk_version()}, mode=\"empty\", in-process runtime"))
+    runtime = f"in-process runtime {run.runtime}" if run and run.runtime else "in-process runtime"
+    rows.append(("SDK", f"microsoft-copilot-sdk {_sdk_version()}, mode=\"empty\", {runtime}"))
     if path := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(path, "a") as f:
             f.write(f"### 🤖 Copilot Issue Agent on issue #{s.issue}\n\n| | |\n|---|---|\n"

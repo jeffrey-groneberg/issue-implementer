@@ -19,6 +19,7 @@ The action asks the SDK for a locked-down agent instead of building guardrails i
 - execution.limits.max_ai_credits (experimental): soft AI credit budget per session.
 - session.rpc.usage.get_metrics() (experimental): AI credits used by the session.
 - events.on_event: tool calls and messages stream into the job log.
+- client.get_status(): the version of the runtime that runs in-process.
 """
 
 import asyncio
@@ -60,6 +61,7 @@ class AgentRun:
     resumed: bool = False
     sandboxed: bool = False
     model: str = ""
+    runtime: str = ""
     error: str = ""
     tool_calls: int = 0
     failed_calls: int = 0
@@ -274,6 +276,9 @@ async def run_agent(settings, phase: str, prompt: str, tools: list, context: str
         github={"use_logged_in_user": False},
     )
     async with client:
+        with contextlib.suppress(Exception):
+            run.runtime = (await client.get_status()).version
+            logger.info("🧩 Copilot runtime %s, in-process", run.runtime)
         session, run.resumed = await open_session(client, settings.session_id, phase != "plan",
                                                   options)
         session_ref["session"] = session

@@ -6,7 +6,7 @@
 >
 > <https://github.com/jeffrey-groneberg/issue-implementer>
 
-**Label-to-PR Autopilot**: a GitHub Composite Action built on the **Microsoft Copilot SDK 2.0** (`microsoft-copilot-sdk` 2.0.1, Python). Add a label to an issue, get an implementation plan, refine it in the comments, and let the agent implement the code and open a draft pull request.
+**Label-to-PR Autopilot**: a GitHub Composite Action built on the **Microsoft Copilot SDK 2.0** (`microsoft-copilot-sdk` 2.0.4, Python). Add a label to an issue, get an implementation plan, refine it in the comments, and let the agent implement the code and open a draft pull request.
 
 > [!NOTE]
 > GitHub recommends [GitHub Agentic Workflows](https://github.github.com/gh-aw/) for most AI automation in Actions. This action is a hands-on showcase of what you can build yourself with the Microsoft Copilot SDK.
@@ -17,7 +17,7 @@ Version 2.0 moves from the GitHub Copilot SDK 0.2 to the **Microsoft Copilot SDK
 
 | Feature | Microsoft Copilot SDK 2.0 API | What it does here |
 |---|---|---|
-| In-process runtime | `CopilotClient(runtime=RuntimeConnection.for_default(base_directory=...))` | The runtime runs inside the Python process: no Node.js, no npm, no Copilot CLI install |
+| In-process runtime | `CopilotClient(runtime=RuntimeConnection.for_default(base_directory=...))`, `client.get_status()` | The runtime (1.0.117 with SDK 2.0.4) runs inside the Python process: no Node.js, no npm, no Copilot CLI install. The job log shows its version |
 | Empty client mode | `CopilotClient(mode="empty")` | No ambient tools, files or instructions; every session opts in explicitly |
 | Session identity | `CopilotClient(github={"use_logged_in_user": False})`, `create_session(github={"token": ...})` | The workflow `GITHUB_TOKEN` with `copilot-requests: write` makes the Copilot requests (a PAT is optional). The runtime has no identity of its own; the token goes to each session over the SDK connection |
 | Custom agents | Agent files in [`agents/`](agents) loaded with `agents={"directories": [...], "selected": ...}`; `session.rpc.agent.select(...)` *(experimental)* | `issue-planner` (read-only) and `issue-implementer` are Markdown files, each with its own prompt, tools and preloaded skill; no agent is defined in code |
@@ -31,6 +31,8 @@ Version 2.0 moves from the GitHub Copilot SDK 0.2 to the **Microsoft Copilot SDK
 | Durable sessions | `create_session(session_id=...)`, `resume_session(...)` | One conversation per issue: refine and implement resume the planning session |
 | Budget *(experimental)* | `execution={"limits": {"max_ai_credits": ...}}` | Soft AI credit cap per session |
 | Cost reporting *(experimental)* | `session.rpc.usage.get_metrics()` | AI credits per run and per session in every comment and the job summary |
+
+SDK docs (v2.0.4): [custom agents](https://github.com/microsoft/copilot-sdk/blob/v2.0.4/docs/features/custom-agents.md), [agent and skill directories](https://github.com/microsoft/copilot-sdk/blob/v2.0.4/docs/features/customization-locations.md), [session resume](https://github.com/microsoft/copilot-sdk/blob/v2.0.4/docs/features/session-persistence.md), [session limits](https://github.com/microsoft/copilot-sdk/blob/v2.0.4/docs/features/session-limits.md), [usage and billing](https://github.com/microsoft/copilot-sdk/blob/v2.0.4/docs/features/usage-and-billing.md), [v2 breaking changes](https://github.com/microsoft/copilot-sdk/blob/v2.0.4/docs/v2-breaking-changes.md).
 
 ### What 2.0 Removed
 
@@ -66,7 +68,7 @@ This project is packaged as a [Composite Action](https://docs.github.com/en/acti
 ```mermaid
 flowchart LR
     subgraph Shared["your-org/copilot-issue-agent (internal repo)"]
-        A["action.yml (composite)"] --> S["scripts/agent.py<br/>microsoft-copilot-sdk 2.0.1"]
+        A["action.yml (composite)"] --> S["scripts/agent.py<br/>microsoft-copilot-sdk 2.0.4"]
     end
     T1["Team A repo<br/>uses: your-org/copilot-issue-agent@v2"] --> A
     T2["Team B repo<br/>uses: your-org/copilot-issue-agent@v2"] --> A
@@ -81,7 +83,7 @@ flowchart LR
 3. **Enable Actions access**: Settings → Actions → General → [Access](https://docs.github.com/en/enterprise-server@latest/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#allowing-access-to-components-in-an-internal-repository) → *"Accessible from repositories in the organization"*
 4. **Consumers** add the workflow to their repo referencing `your-org/copilot-issue-agent@v2`
 
-The SDK downloads its pinned runtime from GitHub releases. Runners without access to github.com can point `COPILOT_CLI_DOWNLOAD_BASE_URL` at a mirror or `COPILOT_CLI_PATH` at a pre-installed runtime.
+The SDK downloads its pinned runtime from GitHub releases (runtime 1.0.117 for SDK 2.0.4). Runners without access to github.com can point `COPILOT_CLI_DOWNLOAD_BASE_URL` at a mirror or `COPILOT_CLI_PATH` at a pre-installed runtime.
 
 ## How It Works
 
@@ -128,7 +130,7 @@ flowchart TD
     DM -->|"plan · refine · implement"| RUN
     subgraph RUN["Composite action steps"]
         direction LR
-        PY["🐍 Install SDK 2.0.1<br/>+ runtime"] --> BW["🧱 Check the sandbox<br/><i>implement only</i>"] --> RC["♻️ Restore the session<br/><i>refine, implement</i>"] --> AG["🤖 agent.py"] --> SV["💾 Save the session"]
+        PY["🐍 Install SDK 2.0.4<br/>+ runtime 1.0.117"] --> BW["🧱 Check the sandbox<br/><i>implement only</i>"] --> RC["♻️ Restore the session<br/><i>refine, implement</i>"] --> AG["🤖 agent.py"] --> SV["💾 Save the session"]
     end
     style AG fill:#1f6feb,color:#fff
     style BW fill:#8957e5,color:#fff
