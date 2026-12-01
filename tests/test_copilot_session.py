@@ -1,4 +1,6 @@
+import json
 import os
+from pathlib import Path
 
 import pytest
 from copilot.session_events import (
@@ -11,7 +13,9 @@ from copilot.session_events import (
     PermissionWriteFileEdit,
 )
 
-from copilot_session import agent_definitions, available_tools, denial_reason, sandbox_config
+from copilot_session import IMPLEMENTER, PLANNER, available_tools, denial_reason, sandbox_config
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
@@ -82,13 +86,33 @@ def test_managed_approval_urls_and_mcp_are_rejected(ws):
                                               tool_title="t"), ws, (), True)
 
 
-def test_agents_expose_least_privilege_tools():
-    planner, implementer = agent_definitions(shell=False)
-    assert available_tools(planner).to_list() == [
-        "builtin:view", "builtin:glob", "builtin:grep", "custom:submit_plan"]
-    assert "bash" not in implementer["tools"]
-    assert "bash" in agent_definitions(shell=True)[1]["tools"]
-    assert "custom:submit_pull_request" in available_tools(implementer).to_list()
+def front_matter(path: Path) -> tuple[dict, str]:
+    _, head, body = path.read_text().split("---\n", 2)
+    meta = {}
+    for line in head.splitlines():
+        if line.strip() and not line.lstrip().startswith("#"):
+            key, _, value = line.partition(":")
+            try:
+                meta[key.strip()] = json.loads(value)
+            except ValueError:
+                meta[key.strip()] = value.strip()
+    return meta, body
+
+
+def test_bash_is_only_allowed_inside_the_sandbox():
+    assert "builtin:bash" in available_tools(shell=True).to_list()
+    assert "builtin:bash" not in available_tools(shell=False).to_list()
+
+
+@pytest.mark.parametrize("name", [PLANNER, IMPLEMENTER])
+def test_agent_files_only_use_tools_the_action_allows(name):
+    meta, prompt = front_matter(ROOT / "agents" / f"{name}.agent.md")
+    allowed = {tool.split(":", 1)[1] for tool in available_tools(shell=True).to_list()}
+    assert meta["name"] == name and meta["disable-model-invocation"] is True and prompt.strip()
+    assert set(meta["tools"]) <= allowed
+    assert all((ROOT / "skills" / skill / "SKILL.md").exists() for skill in meta["skills"])
+    if name == PLANNER:
+        assert not set(meta["tools"]) & {"create", "edit", "apply_patch", "bash"}
 
 
 def test_sandbox_has_no_network_and_a_read_only_git_dir(ws):

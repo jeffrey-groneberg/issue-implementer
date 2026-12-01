@@ -3,7 +3,9 @@ name: Tests
 on:
   push:
     paths:
+      - 'agents/**'
       - 'scripts/**'
+      - 'skills/**'
       - 'tests/**'
       - 'requirements.txt'
       - 'action.yml'

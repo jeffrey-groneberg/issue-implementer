@@ -57,6 +57,7 @@ class Settings:
     sandbox_available: bool
     copilot_home: str
     skills_dir: str
+    agents_dir: str
     comment_author: str = ""
     comment_body: str = ""
     comment_id: int | None = None
@@ -119,6 +120,7 @@ def load_settings() -> Settings:
         copilot_home=os.path.realpath(_env(
             "COPILOT_AGENT_HOME", os.path.join(tempfile.gettempdir(), "copilot-agent-home"))),
         skills_dir=os.path.realpath(os.path.join(root, "skills")),
+        agents_dir=os.path.realpath(os.path.join(root, "agents")),
         comment_author=author,
         comment_body=os.environ.get("COMMENT_BODY", "").strip(),
         comment_id=_number("COMMENT_ID", None),
