@@ -63,6 +63,7 @@ class AgentRun:
     model: str = ""
     runtime: str = ""
     error: str = ""
+    last_message: str = ""
     tool_calls: int = 0
     failed_calls: int = 0
     budget_exhausted: bool = False
@@ -181,6 +182,7 @@ def event_logger(run: AgentRun, session_ref: dict, loop: asyncio.AbstractEventLo
             logger.info("🧭 auto selected %s: %s", data.chosen_model,
                         _brief(getattr(data, "selection_reason", ""), 200))
         elif kind == "assistant.message" and (getattr(data, "content", "") or "").strip():
+            run.last_message = data.content.strip()
             logger.info("💬 %s", _brief(data.content, 400))
         elif kind == "session.error":
             logger.error("Session error: %s", _brief(getattr(data, "message", data), 400))

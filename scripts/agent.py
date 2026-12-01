@@ -185,16 +185,29 @@ def finish(s: Settings, run: AgentRun | None, outcome: str) -> None:
                     + "".join(f"| {key} | {value} |\n" for key, value in rows) + "\n")
 
 
+def agent_reason(run: AgentRun | None) -> str:
+    """The agent's last message as a quote, without the markers that make a comment a plan."""
+    text = run.last_message if run else ""
+    for marker in (AGENT_MARKER, PLAN_START, PLAN_END):
+        text = text.replace(marker, "")
+    text = _clip(text.strip(), 1_000)
+    return "\n".join(["The agent said:", *(f"> {line}" for line in text.splitlines())]) if text else ""
+
+
 def fail(s: Settings, gh: GitHub, run: AgentRun | None, message: str, *,
-         add: tuple[str, ...] = (FAILED,), remove: tuple[str, ...] = (), hint: str = "") -> NoReturn:
-    """Report the failure on the issue, fix the labels and exit non-zero."""
+         add: tuple[str, ...] = (FAILED,), remove: tuple[str, ...] = (), hint: str = "",
+         quote_agent: bool = False) -> NoReturn:
+    """Report the failure on the issue, fix the labels and exit non-zero. quote_agent adds the
+    agent's last message, for runs where the agent stopped without a result."""
     if run and run.budget_exhausted:
         message += " The AI credit budget for this session is used up."
     elif run and run.error:
         message += f" ({_clip(run.error, 300)})"
     run_id = os.environ.get("GITHUB_RUN_ID")
     link = f"See the [workflow run]({s.server_url}/{s.repo}/actions/runs/{run_id})." if run_id else ""
-    body = "\n\n".join(p for p in (AGENT_MARKER, f"❌ {message}", hint, link, footer(s, run)) if p)
+    reason = agent_reason(run) if quote_agent else ""
+    body = "\n\n".join(p for p in (AGENT_MARKER, f"❌ {message}", reason, hint, link, footer(s, run))
+                       if p)
     with contextlib.suppress(Exception):
         gh.comment(s.issue, body)
     with contextlib.suppress(Exception):
@@ -218,7 +231,7 @@ async def plan(s: Settings, gh: GitHub) -> None:
         context=format_issue(issue))
     if not out.plan:
         fail(s, gh, run, "The agent finished without a plan.", add=(FAILED,), remove=(TRIGGER,),
-             hint=f"Add the `{TRIGGER}` label again to retry.")
+             hint=f"Add the `{TRIGGER}` label again to retry.", quote_agent=True)
     url = post_plan(s, gh, run, out.plan)
     gh.set_labels(s.issue, add=(PLANNED,), remove=(TRIGGER, FAILED))
     finish(s, run, f"✅ Plan posted: {url}")
@@ -242,7 +255,8 @@ async def refine(s: Settings, gh: GitHub) -> None:
     run = await run_agent(s, "refine", prompt, [submit_plan_tool(out)], context=format_issue(issue))
     if not out.plan:
         fail(s, gh, run, "The agent finished without an updated plan.", add=(),
-             hint="Comment again to retry, `/implement` to build the current plan or `/cancel` to stop.")
+             hint="Comment again to retry, `/implement` to build the current plan or `/cancel` to stop.",
+             quote_agent=True)
     url = post_plan(s, gh, run, out.plan)
     finish(s, run, f"✅ Updated plan posted: {url}")
 
@@ -282,7 +296,7 @@ async def implement(s: Settings, gh: GitHub) -> None:
                           [submit_pull_request_tool(out, lambda: check_changes(gh, base, s.max_files))],
                           context=format_issue(issue))
     if not out.files:
-        fail(s, gh, run, "The agent finished without submitting changes.", **retry)
+        fail(s, gh, run, "The agent finished without submitting changes.", quote_agent=True, **retry)
     if gh.config_fingerprint() != git_config:
         fail(s, gh, run, "The repository's git configuration changed during the run, so nothing "
              "was published.", **retry)

@@ -113,7 +113,7 @@ flowchart TD
 | **Plan** | Add label `copilot` to an issue | `issue-planner` | Reads the issue from the prompt, explores the code with `view`/`glob`/`grep`, calls `submit_plan` | `copilot:plan` |
 | **Refine** | Comment on a `copilot:plan` issue (any text except commands) | `issue-planner` | Resumes the session, applies your feedback, calls `submit_plan` with the updated plan | `copilot:plan` |
 | **Implement** | Comment `/implement` on a `copilot:plan` issue | `issue-implementer` | Resumes the session, edits files, runs tests in the sandbox, calls `submit_pull_request` | `copilot:review` |
-| **Cancel** | Comment `/cancel` on a copilot-managed issue | – | Removes the copilot labels and posts a cancellation notice | *(labels removed)* |
+| **Cancel** | Comment `/cancel` on a copilot-managed issue | – | Stops a run in progress, removes the copilot labels and posts a cancellation notice | *(labels removed)* |
 
 Only repository owners, organization members and collaborators can drive the agent with comments. Everyone else's comments are ignored, so nobody can spend your AI credits through a drive-by comment.
 
@@ -385,7 +385,11 @@ cache-mode: write          # keep each issue's Copilot session between runs
 
 concurrency:
   group: copilot-issue-${{ github.event.issue.number }}
-  cancel-in-progress: false
+  # Runs for one issue wait their turn; a maintainer's /cancel stops the run in progress.
+  cancel-in-progress: >-
+    ${{ github.event_name == 'issue_comment' && github.event.comment.body == '/cancel'
+    && github.event.comment.user.type != 'Bot'
+    && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
 
 jobs:
   copilot:
@@ -407,7 +411,7 @@ jobs:
           max-ai-credits: '300'
 ```
 
-The action detects the mode (plan, refine, implement, cancel or skip) and only runs the agent when relevant. The `concurrency` group keeps runs for the same issue in order, which the durable session relies on. Issue events get read-only cache access by default, so [`cache-mode: write`](https://docs.github.com/actions/reference/workflows-and-actions/workflow-syntax#cache-mode) lets the action save the session; GitHub shows a warning annotation for it. The action only saves the cache in runs that a maintainer started. This repository's own [workflow](.github/workflows/copilot-agent.yml) also skips runner start-up for unrelated comments.
+The action detects the mode (plan, refine, implement, cancel or skip) and only runs the agent when relevant. The `concurrency` group keeps runs for the same issue in order, which the durable session relies on; only a `/cancel` from an owner, member or collaborator cancels the run in progress. Issue events get read-only cache access by default, so [`cache-mode: write`](https://docs.github.com/actions/reference/workflows-and-actions/workflow-syntax#cache-mode) lets the action save the session; GitHub shows a warning annotation for it. The action only saves the cache in runs that a maintainer started. This repository's own [workflow](.github/workflows/copilot-agent.yml) also skips runner start-up for unrelated comments.
 
 ### 2. Allow Actions to Create Pull Requests
 
@@ -479,13 +483,13 @@ The action reacts with 🚀 and switches the label to `copilot:working`. The ses
 
 ### Cancelling
 
-At any point, comment:
+While the agent plans or implements, or while a plan waits for you, comment:
 
 ```
 /cancel
 ```
 
-This removes all copilot labels and stops the agent.
+This stops the run in progress, removes the copilot labels and posts a cancellation notice. A draft pull request that is already open stays open. Stopping a running agent comes from the `cancel-in-progress` setting in the [workflow](#1-create-the-workflow-file); without it, `/cancel` waits until the current run has finished.
 
 ## Configuration
 
@@ -534,6 +538,7 @@ stateDiagram-v2
 
     copilot --> [*] : 🚫 /cancel
     copilot_plan --> [*] : 🚫 /cancel
+    copilot_working --> [*] : 🚫 /cancel
     copilot_failed --> [*] : 🚫 /cancel
 
     state "copilot" as copilot
@@ -543,7 +548,7 @@ stateDiagram-v2
     state "copilot:failed" as copilot_failed
 ```
 
-A failed refinement keeps `copilot:plan`, so you can simply comment again.
+When the agent stops without a plan or changes, the ❌ comment quotes the agent's own explanation. A failed refinement keeps `copilot:plan`, so you can simply comment again.
 
 ## Architecture
 
@@ -585,7 +590,7 @@ tests/                        ← Unit tests: permission policy, agent files, to
 1. Remove the `COPILOT_PAT` secret from the workflow and add `copilot-requests: write` to its `permissions` (or pass the PAT as `copilot-token`; `copilot-pat` is gone).
 2. Remove the Node.js and Copilot CLI setup if you added it yourself; the SDK brings its runtime.
 3. Move the settings from `.github/copilot-agent.yml` to action inputs, and `additional_instructions` to `.github/copilot-instructions.md`. `extra_allowed_commands`, `max_refinement_rounds` and the custom trigger names are gone: the sandbox replaces the command allowlist, and `max-ai-credits` bounds the cost.
-4. Set `persist-credentials: false` on `actions/checkout`, add `cache-mode: write`, and install your test dependencies before the action, because the sandbox has no network.
+4. Set `persist-credentials: false` on `actions/checkout`, add `cache-mode: write` and the `concurrency` block from the [workflow example](#1-create-the-workflow-file), and install your test dependencies before the action, because the sandbox has no network.
 
 ## Development
 

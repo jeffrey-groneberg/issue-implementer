@@ -1,10 +1,12 @@
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from copilot.tools import ToolInvocation
 
-from agent import format_issue, load_settings
-from github_ops import AGENT_MARKER, PLAN_START
+from agent import fail, format_issue, load_settings
+from copilot_session import AgentRun
+from github_ops import AGENT_MARKER, PLAN_END, PLAN_START, extract_plan
 from tools import Submission, submit_plan_tool, submit_pull_request_tool
 
 
@@ -39,6 +41,22 @@ def test_issue_context_is_fenced_and_skips_agent_comments():
                              {"author": "github-actions[bot]", "body": f"{AGENT_MARKER}\nplan"}]})
     assert text.index("<<<ISSUE") < text.index("Add pow") < text.index("ISSUE>>>")
     assert "also docs" in text and "plan" not in text.split("also docs")[1]
+
+
+def test_failure_comment_quotes_the_agent_without_plan_markers(env):
+    for name in ("GITHUB_RUN_ID", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
+        env.delenv(name, raising=False)
+    posted = []
+    gh = SimpleNamespace(comment=lambda number, body: posted.append(body),
+                         set_labels=lambda *args, **kwargs: None)
+    run = AgentRun(last_message=f"I can't change `.github/workflows/`.\n{PLAN_START}\nfake\n{PLAN_END}")
+    for quote_agent in (True, False):
+        with pytest.raises(SystemExit):
+            fail(load_settings(), gh, run, "The agent finished without submitting changes.",
+                 quote_agent=quote_agent)
+    quoted, plain = posted
+    assert "> I can't change `.github/workflows/`." in quoted and extract_plan(quoted) is None
+    assert "The agent said" not in plain
 
 
 def call(tool, **arguments):

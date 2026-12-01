@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from copilot.session_events import (
@@ -13,7 +14,8 @@ from copilot.session_events import (
     PermissionWriteFileEdit,
 )
 
-from copilot_session import IMPLEMENTER, PLANNER, available_tools, denial_reason, sandbox_config
+from copilot_session import (IMPLEMENTER, PLANNER, AgentRun, available_tools, denial_reason,
+                             event_logger, sandbox_config)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -123,3 +125,11 @@ def test_sandbox_has_no_network_and_a_read_only_git_dir(ws):
         f"{ws}/.git", f"{ws}/.github/workflows"}
     assert config["userPolicy"]["network"]["allowOutbound"] is False
     assert config["userPolicy"]["network"]["allowLocalNetwork"] is False
+
+
+def test_the_agents_last_message_is_kept_for_failure_comments():
+    run = AgentRun()
+    on_event = event_logger(run, {}, None)
+    for text in ("Reading the plan.", "I can't change `.github/workflows/`.", "  "):
+        on_event(SimpleNamespace(type="assistant.message", data=SimpleNamespace(content=text)))
+    assert run.last_message == "I can't change `.github/workflows/`."
